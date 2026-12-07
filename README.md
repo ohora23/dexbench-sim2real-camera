@@ -1,10 +1,14 @@
 # dexbench-sim2real-camera
 
-Make the cameras of [DexBench](https://github.com/RLWRLD/DexBench) (and any Isaac Lab environment) deliver frames
-the way a real camera does: sensor noise, vignetting, auto exposure, gamma, frame latency, jitter and dropped
-frames. The camera model is [physicalai-sim2real-camera](https://github.com/ohora23/physicalai-sim2real-camera);
-this repository connects it to Isaac Lab's observation terms and switches it on in DexBench with one environment
-variable, without editing the benchmark.
+<p align="center"><img src="docs/img/ideal_vs_real.jpg" alt="The same DexBench frame split in two: the ideal Isaac Sim render on the left, the frame a real camera would deliver on the right (darker after auto exposure, darker corners, sensor noise)" width="100%"></p>
+<p align="center"><sub>One DexBench frame (Retail Task 2, ZED Mini head camera). Left: the ideal render the benchmark gives a policy today. Right: what a real camera delivers instead, with the <code>calibrated</code> preset (auto exposure, vignetting, sensor noise; latency and dropped frames are in the timing).</sub></p>
+
+**Policies trained in simulation see perfect images; on the robot they get noisy, auto-exposed, late and
+sometimes missing frames.** This repository closes that gap in
+[DexBench](https://github.com/RLWRLD/DexBench), RLWRLD's dexterous-manipulation benchmark on Isaac Lab Arena, and in
+any Isaac Lab environment: it puts the camera model of
+[physicalai-sim2real-camera](https://github.com/ohora23/physicalai-sim2real-camera) between the RTX render and the
+policy, so a policy is evaluated (or trained) on the frames a real camera would deliver.
 
 ```bash
 DEXBENCH_SIM2REAL_CAMERA=calibrated /isaac-sim/python.sh scripts/evaluation/policy_runner.py ...
@@ -12,23 +16,52 @@ DEXBENCH_SIM2REAL_CAMERA=calibrated /isaac-sim/python.sh scripts/evaluation/poli
 
 Unset, nothing changes.
 
-## How it plugs in
+## Features
+
+- **One switch, no benchmark edits.** Install once into DexBench's Isaac Sim container; one environment variable turns
+  it on for every runner, including the child processes `run_benchmark_cell.py` and `eval_launch` start.
+- **Every consumer sees the same frames.** It replaces the RGB terms of the `camera_obs` observation group, which all
+  policy clients (GR00T, Cosmos, RLDX, openpi, WAM, the VLM agent), your own policy server and the camera-video
+  recorder read. Success checks and physics never read the cameras and stay as they are.
+- **The camera you have, not a generic one.** Presets for a quick look, or the `camera_config.json` that
+  physicalai-sim2real-camera's `scripts/calibrate.py` fits from captures of your real camera (noise, response,
+  vignetting, latency, jitter, drops).
+- **Real timing per environment.** Each environment has its own capture clock (fps, latency, jitter, drops),
+  restarted every episode; each camera draws its own noise. A policy sees the newest frame that has *arrived*, not
+  the one just rendered.
+- **Honest about its limits.** Effects that need several renders per exposure or a wider render (motion blur,
+  rolling shutter, lens distortion, depth of field) are refused at build with the reason, never silently dropped.
+
+## How it connects
+
+```mermaid
+flowchart LR
+    subgraph real["Real robot camera (optional)"]
+        cap["Captures: checkerboard,<br/>flat/dark fields, LED blink"] --> fit["physicalai-sim2real-camera<br/>scripts/calibrate.py"]
+    end
+    fit -->|"camera_config.json"| var
+    preset["Preset: calibrated / ideal"] --> var
+    var(["DEXBENCH_SIM2REAL_CAMERA"]) --> pth["dexbench_sim2real_camera.pth<br/>(every Python process)"]
+    pth -->|"on import"| patch["Arena EmbodimentBase<br/>.get_observation_cfg patched"]
+
+    subgraph dexbench["DexBench / Isaac Lab Arena (unchanged)"]
+        subgraph term["RealisticImage (observation term)"]
+            stream["CameraStream per environment<br/>fps · latency · jitter · drops"]
+            batch["SimCameraBatch on the GPU<br/>noise · vignetting · AE/AWB · gamma"]
+        end
+        rtx["Isaac Lab RTX camera<br/>one render per policy step"] --> term
+        term --> obs["camera_obs"]
+    end
+    patch -.->|"RGB terms of camera_obs"| term
+    obs --> clients["Policy clients<br/>GR00T · Cosmos · RLDX · openpi · WAM"]
+    obs --> videos["Camera videos<br/>(--record_camera_video)"]
+    clients --> server["Your policy server"]
+```
 
 DexBench policies read their images from the observation group `camera_obs`, which Isaac Lab Arena builds in one
 place, `EmbodimentBase.get_observation_cfg`. When the variable is set, every RGB term of that group is replaced by
-`RealisticImage`, a class-based observation term that takes the RTX render of the step and returns the frame a real
-camera would have delivered by then:
-
-```
-Isaac Lab RTX camera ──render──▶ RealisticImage ──▶ camera_obs ──▶ policy client ──▶ your policy server
-                                  │                     └────────▶ camera videos (--record_camera_video)
-                                  ├─ CameraStream per environment: fps, latency, jitter, drops (reset per episode)
-                                  └─ SimCameraBatch(renderer=False): noise, vignetting, AE/AWB, gamma, ... on the GPU
-```
-
-So every consumer of `camera_obs` sees the same frames: all registered policy clients (GR00T, Cosmos, RLDX, openpi,
-WAM, the VLM agent), your own policy server, and the recorded camera videos. Success checks and physics never read
-the cameras and are unaffected.
+`RealisticImage`, a class-based observation term that takes the step's RTX render and returns the frame a real
+camera would have delivered by then.
 
 DexBench's evaluation scripts start child processes, so an import in one script would not reach them. The package
 therefore installs a one-line `.pth` file that makes every Python process import a tiny module; it does nothing
