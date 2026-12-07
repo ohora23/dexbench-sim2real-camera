@@ -35,26 +35,27 @@ Unset, nothing changes.
 ## How it connects
 
 ```mermaid
-flowchart LR
-    subgraph real["Real robot camera (optional)"]
-        cap["Captures: checkerboard,<br/>flat/dark fields, LED blink"] --> fit["physicalai-sim2real-camera<br/>scripts/calibrate.py"]
+flowchart TB
+    subgraph choose["① Choose the camera"]
+        direction LR
+        fit["Your real camera<br/>captures → calibrate.py<br/>→ camera_config.json"]
+        preset["or a preset<br/>calibrated · ideal"]
     end
-    fit -->|"camera_config.json"| var
-    preset["Preset: calibrated / ideal"] --> var
-    var(["DEXBENCH_SIM2REAL_CAMERA"]) --> pth["dexbench_sim2real_camera.pth<br/>(every Python process)"]
-    pth -->|"on import"| patch["Arena EmbodimentBase<br/>.get_observation_cfg patched"]
+    choose --> var(["DEXBENCH_SIM2REAL_CAMERA=…"])
+    var --> pth["② dexbench_sim2real_camera.pth<br/>loads in every Python process,<br/>runner children included"]
+    pth -->|"when Arena is imported"| patch["③ EmbodimentBase.get_observation_cfg patched<br/>RGB terms of camera_obs → RealisticImage"]
+    patch --> rtx
 
-    subgraph dexbench["DexBench / Isaac Lab Arena (unchanged)"]
-        subgraph term["RealisticImage (observation term)"]
-            stream["CameraStream per environment<br/>fps · latency · jitter · drops"]
-            batch["SimCameraBatch on the GPU<br/>noise · vignetting · AE/AWB · gamma"]
-        end
-        rtx["Isaac Lab RTX camera<br/>one render per policy step"] --> term
-        term --> obs["camera_obs"]
+    subgraph step["④ Every policy step — DexBench / Isaac Lab Arena, code unchanged"]
+        direction TB
+        rtx["Isaac Lab RTX camera render"]
+        rtx --> stream["CameraStream, one per environment<br/>fps · latency · jitter · drops"]
+        stream --> batch["SimCameraBatch on the GPU<br/>noise · vignetting · AE/AWB · gamma"]
+        batch --> obs["camera_obs<br/>the frame a real camera delivers"]
     end
-    patch -.->|"RGB terms of camera_obs"| term
-    obs --> clients["Policy clients<br/>GR00T · Cosmos · RLDX · openpi · WAM"]
-    obs --> videos["Camera videos<br/>(--record_camera_video)"]
+
+    obs --> clients["⑤ Policy clients<br/>GR00T · Cosmos · RLDX · openpi · WAM"]
+    obs --> videos["Camera videos<br/>--record_camera_video"]
     clients --> server["Your policy server"]
 ```
 
