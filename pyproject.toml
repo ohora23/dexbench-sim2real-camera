@@ -1,0 +1,59 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "dexbench-sim2real-camera"
+version = "0.1.0"
+description = "Real-camera frames (noise, auto exposure, latency, drops) for Isaac Lab cameras, switched on in DexBench by one variable"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+# Isaac Lab, torch, mujoco and cv2 come with Isaac Sim; install with `pip install --no-deps` there (README).
+dependencies = ["physicalai-sim2real-camera @ git+https://github.com/ohora23/physicalai-sim2real-camera@v0.1.1"]
+
+[project.optional-dependencies]
+dev = ["pytest", "pytest-cov", "ruff", "torch"]
+
+[project.urls]
+Homepage = "https://github.com/ohora23/dexbench-sim2real-camera"
+"Camera model" = "https://github.com/ohora23/physicalai-sim2real-camera"
+DexBench = "https://github.com/RLWRLD/DexBench"
+
+[tool.hatch.metadata]
+allow-direct-references = true
+
+[tool.hatch.build.targets.wheel]
+packages = ["dexbench_sim2real_camera"]
+
+[tool.hatch.build.targets.wheel.force-include]
+# The .pth makes every Python process import the autoload module, a no-op unless DEXBENCH_SIM2REAL_CAMERA is set:
+# evaluation runners start child processes, so an import in the parent alone would not reach them.
+"_dexbench_sim2real_camera_autoload.py" = "_dexbench_sim2real_camera_autoload.py"
+"dexbench_sim2real_camera.pth" = "dexbench_sim2real_camera.pth"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-p no:cacheprovider -q"
+
+[tool.coverage.run]
+source = ["dexbench_sim2real_camera"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+fail_under = 90
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = [".omc"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "D"]
+ignore = ["D203", "D213", "D413"]
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["D"]
+[tool.ruff.lint.pydocstyle]
+convention = "google"

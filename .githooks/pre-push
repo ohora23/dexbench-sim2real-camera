@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Pre-push gate (enable once: git config core.hooksPath .githooks). GitHub runners have no GPU, so this is the CI.
+# Bypass only with a reason: SKIP_PREPUSH=1 git push.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+if [ "${SKIP_PREPUSH:-0}" = "1" ]; then echo "pre-push: SKIPPED by SKIP_PREPUSH=1"; exit 0; fi
+make lint
+make cov

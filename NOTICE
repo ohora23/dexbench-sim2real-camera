@@ -1,0 +1,8 @@
+dexbench-sim2real-camera
+Copyright 2026 The dexbench-sim2real-camera authors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+It builds on physicalai-sim2real-camera (Apache-2.0, https://github.com/ohora23/physicalai-sim2real-camera)
+and hooks into Isaac Lab, Isaac Lab Arena and DexBench (https://github.com/RLWRLD/DexBench), which are not
+part of this repository and keep their own licenses.
