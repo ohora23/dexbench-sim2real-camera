@@ -147,7 +147,7 @@ or use the term directly: `ObsTerm(func=RealisticImage, params={"sensor_cfg": Sc
 | Unit and integration tests (host, CUDA, stubbed Isaac Lab) | see `make cov` |
 | Isaac Lab's own term-argument check on `RealisticImage` (Isaac Sim container) | `make test-isaac` |
 | Offline A/B on a recorded DexBench episode (Retail Task 2, `calibrated`) | brightness 164.7 → 110.6 (auto exposure), corner/centre 0.73 → 0.63 (vignetting), 2-3 frames of delay while the robot moves |
-| Full DexBench episode with the variable set | pending |
+| Full DexBench episode with the variable set (Retail Task 2, `calibrated`, one episode) | completes and succeeds (31.0 s; 31.1 s without the variable). Both head cameras' RGB terms run through `RealisticImage`; recorded frames: brightness 134 → 104, corner/centre 1.21 → 0.97. The policy was a scripted, off-spec one that does not read the images, so this checks the plumbing end to end, not the effect on success |
 
 Verified against DexBench `dd7630f` (Isaac Lab 17.0.2, Isaac Lab Arena `59d95cc`) on an RTX 5080 and
 physicalai-sim2real-camera v0.1.1. Arena internals this relies on: the `camera_obs` group name,
